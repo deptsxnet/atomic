@@ -233,158 +233,35 @@ if getcustomasset then
 	end);
 end;
 
--- Embedded background image (sidebar + panel). Adjust transparency here (0 = solid image, 1 = hidden).
+-- Background image (sidebar + panel). Transparency: 0 = solid image, 1 = hidden.
 NeverLose.BackgroundImage = nil;
 NeverLose.BackgroundImageTransparency = 0.2;
 
-do
-	local Base64Data = table.concat({
-		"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"
-	});
+pcall(function()
+	if getcustomasset and writefile and isfile and isfolder and makefolder then
+		local url = 'https://github.com/deptsxnet/atomic/blob/main/ED266A6E-7232-4B32-8E3A-5D91C9A1E2C7.png?raw=true';
+		local dir = 'NLAssets';
+		local path = dir..'/'..'background_ED266A6E.png';
 
-	local Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-	local Lookup = {};
-
-	for i = 1 , #Alphabet do
-		Lookup[Alphabet:byte(i)] = i - 1;
-	end;
-
-	local function DecodeBase64(data)
-		data = data:gsub('[^%w%+/]', '');
-
-		local out = {};
-		local len = #data;
-
-		for i = 1 , len , 4 do
-			local a , b , c , d = data:byte(i , i + 3);
-			local n = (Lookup[a] * 262144) + (Lookup[b] * 4096) + ((c and Lookup[c] or 0) * 64) + (d and Lookup[d] or 0);
-
-			local b1 = math.floor(n / 65536);
-			local b2 = math.floor(n / 256) % 256;
-			local b3 = n % 256;
-
-			if c and d then
-				table.insert(out , string.char(b1 , b2 , b3));
-			elseif c then
-				table.insert(out , string.char(b1 , b2));
-			else
-				table.insert(out , string.char(b1));
-			end;
+		if not isfolder(dir) then
+			makefolder(dir);
 		end;
 
-		return table.concat(out);
-	end;
+		if not isfile(path) then
+			local byte = game:HttpGet(url);
 
-	pcall(function()
-		if getcustomasset and writefile and isfile and isfolder and makefolder then
-			local dir = 'NLAssets';
-			local path = dir..'/'..'background_v2.jpg';
-
-			if not isfolder(dir) then
-				makefolder(dir);
-			end;
-
-			if not isfile(path) then
-				writefile(path , DecodeBase64(Base64Data));
+			-- Only cache real image data (PNG or JPEG), never an error page
+			if byte:sub(1,4) == '\137PNG' or byte:sub(1,3) == '\255\216\255' then
+				writefile(path , byte);
 				task.wait();
 			end;
-
-			if isfile(path) then
-				NeverLose.BackgroundImage = getcustomasset(path);
-			end;
 		end;
-	end);
-end;
+
+		if isfile(path) then
+			NeverLose.BackgroundImage = getcustomasset(path);
+		end;
+	end;
+end);
 
 -- Game name used as the window subtitle (falls back to the place name)
 NeverLose.GameName = nil;
@@ -4190,7 +4067,7 @@ function NeverLose:CreateWindow(Config)
 			})
 
 			NeverLose.PlayAnimate(RightMenuFrame , SlowyTween , {
-				BackgroundTransparency = 0.600
+				BackgroundTransparency = (NeverLose.BackgroundImage and 1) or 0.600
 			})
 
 			NeverLose.PlayAnimate(UIStroke , SlowyTween , {
@@ -4559,7 +4436,7 @@ function NeverLose:CreateWindow(Config)
 	RightMenuFrame.Name = NeverLose.RandomString();
 	RightMenuFrame.Parent = WindowFrame
 	RightMenuFrame.BackgroundColor3 = Color3.fromRGB(8, 8, 13)
-	RightMenuFrame.BackgroundTransparency = 0.600
+	RightMenuFrame.BackgroundTransparency = (NeverLose.BackgroundImage and 1) or 0.600
 	RightMenuFrame.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	RightMenuFrame.BorderSizePixel = 0
 	RightMenuFrame.ClipsDescendants = true
