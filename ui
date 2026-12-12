@@ -199,6 +199,9 @@ NeverLose.Scales = {
 NeverLose.IconColor = Color3.fromRGB(255, 255, 255);
 NeverLose.ScreenGui = GlobalWindow;
 NeverLose.MenuScale = 0.6;
+NeverLose.WindowTransparency = 0.35;
+NeverLose.PanelTransparency = 0.65;
+NeverLose.LogoSize = 46;
 
 function NeverLose:ApplyScale(Object)
 	local UIScale = Instance.new('UIScale');
@@ -3934,7 +3937,7 @@ function NeverLose:CreateWindow(Config)
 	NeverLose:ApplyScale(WindowFrame);
 	WindowFrame.AnchorPoint = Vector2.new(0.5, 0.5)
 	WindowFrame.BackgroundColor3 = Color3.fromRGB(9, 10, 19)
-	WindowFrame.BackgroundTransparency = 0.2
+	WindowFrame.BackgroundTransparency = NeverLose.WindowTransparency
 	WindowFrame.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	WindowFrame.BorderSizePixel = 0
 	WindowFrame.ClipsDescendants = true
@@ -4006,7 +4009,7 @@ function NeverLose:CreateWindow(Config)
 			end;
 
 			NeverLose.PlayAnimate(WindowFrame , SlowyTween , {
-				BackgroundTransparency = 0.2,
+				BackgroundTransparency = NeverLose.WindowTransparency,
 				Size = Window.Size
 			})
 
@@ -4047,7 +4050,7 @@ function NeverLose:CreateWindow(Config)
 			})
 
 			NeverLose.PlayAnimate(RightMenuFrame , SlowyTween , {
-				BackgroundTransparency = (NeverLose.BackgroundImage and 1) or 0.4
+				BackgroundTransparency = (NeverLose.BackgroundImage and 1) or NeverLose.PanelTransparency
 			})
 
 			NeverLose.PlayAnimate(UIStroke , SlowyTween , {
@@ -4265,8 +4268,8 @@ function NeverLose:CreateWindow(Config)
 	LogoImage.BackgroundTransparency = 1.000
 	LogoImage.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	LogoImage.BorderSizePixel = 0
-	LogoImage.Position = UDim2.new(0, 15, 0.5, 0)
-	LogoImage.Size = UDim2.new(0, 35, 0, 35)
+	LogoImage.Position = UDim2.new(0, 10, 0.5, 0)
+	LogoImage.Size = UDim2.new(0, NeverLose.LogoSize, 0, NeverLose.LogoSize)
 	LogoImage.ZIndex = 7
 	LogoImage.Image = Window.Logo
 	LogoImage.ImageColor3 = NeverLose.IconColor
@@ -4280,8 +4283,8 @@ function NeverLose:CreateWindow(Config)
 	WindowName.BackgroundTransparency = 1.000
 	WindowName.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	WindowName.BorderSizePixel = 0
-	WindowName.Position = UDim2.new(0, 60, 0, 10)
-	WindowName.Size = UDim2.new(0, 105, 0, 22)
+	WindowName.Position = UDim2.new(0, NeverLose.LogoSize + 18, 0, 10)
+	WindowName.Size = UDim2.new(0, 147 - NeverLose.LogoSize, 0, 22)
 	WindowName.ZIndex = 7
 	WindowName.FontFace = NeverLose.FontBold
 	WindowName.Text = Window.Name
@@ -4295,8 +4298,8 @@ function NeverLose:CreateWindow(Config)
 	WindowContent.BackgroundTransparency = 1.000
 	WindowContent.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	WindowContent.BorderSizePixel = 0
-	WindowContent.Position = UDim2.new(0, 60, 0, 30)
-	WindowContent.Size = UDim2.new(0, 105, 0, 14)
+	WindowContent.Position = UDim2.new(0, NeverLose.LogoSize + 18, 0, 30)
+	WindowContent.Size = UDim2.new(0, 147 - NeverLose.LogoSize, 0, 14)
 	WindowContent.ZIndex = 7
 	WindowContent.FontFace = NeverLose.FontBold
 	WindowContent.Text = Window.Content
@@ -4438,7 +4441,7 @@ function NeverLose:CreateWindow(Config)
 	RightMenuFrame.Name = NeverLose.RandomString();
 	RightMenuFrame.Parent = WindowFrame
 	RightMenuFrame.BackgroundColor3 = Color3.fromRGB(13, 16, 27)
-	RightMenuFrame.BackgroundTransparency = (NeverLose.BackgroundImage and 1) or 0.4
+	RightMenuFrame.BackgroundTransparency = (NeverLose.BackgroundImage and 1) or NeverLose.PanelTransparency
 	RightMenuFrame.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	RightMenuFrame.BorderSizePixel = 0
 	RightMenuFrame.ClipsDescendants = true
