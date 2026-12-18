@@ -149,13 +149,28 @@ NeverLose.GlobalSignals = {};
 -- Inter, the typeface used by the design
 NeverLose.FontMedium = Font.new('rbxassetid://12187365364',Enum.FontWeight.Medium,Enum.FontStyle.Normal);
 NeverLose.FontBold = Font.new('rbxassetid://12187365364',Enum.FontWeight.Bold,Enum.FontStyle.Normal);
+NeverLose.FontSemiBold = Font.new('rbxassetid://12187365364',Enum.FontWeight.SemiBold,Enum.FontStyle.Normal);
 NeverLose.UseBackgroundImage = false; -- true brings back the background picture
 
 -- GetTextSize cannot take a FontFace, so measure with the closest built-in font
 function NeverLose.MeasureText(text , size)
 	return game:GetService('TextService'):GetTextSize(text , size , Enum.Font.GothamMedium , Vector2.new(math.huge,math.huge));
 end;
-NeverLose.UnloadEnabled = false;
+NeverLose.UnloadEnabled = true;
+NeverLose.Unloaded = false;
+NeverLose.HotkeyNames = {};
+NeverLose.ToggleList = {};
+NeverLose.Started = tick();
+
+function NeverLose:LinkKey(Toggle , Keybind)
+	for i,v in next , NeverLose.ToggleList do
+		if v.Lib == Toggle then
+			v.Key = Keybind;
+		end;
+	end;
+end;
+
+NeverLose.HandlerNames = setmetatable({} , { __mode = "k" });
 
 local cloneref: cloneref = cloneref or function(f) return f end;
 local TweenService: TweenService = cloneref(game:GetService('TweenService'));
@@ -201,7 +216,13 @@ NeverLose.ScreenGui = GlobalWindow;
 NeverLose.MenuScale = 0.6;
 NeverLose.WindowTransparency = 0.45;
 NeverLose.PanelTransparency = 0.7;
-NeverLose.SectionTransparency = 0;
+NeverLose.SectionTransparency = 0.4;
+NeverLose.ConfigTransparency = 0.4;
+NeverLose.SectionColor = Color3.fromRGB(17, 18, 23);
+NeverLose.TabTransparency = 0.95;
+NeverLose.OutlineTransparency = 0.5;
+NeverLose.OutlineColor = Color3.fromRGB(52, 54, 66);
+NeverLose.ControlColor = Color3.fromRGB(22, 23, 29);
 NeverLose.LogoSize = 40;
 
 function NeverLose:ApplyScale(Object)
@@ -212,6 +233,19 @@ function NeverLose:ApplyScale(Object)
 end;
 NeverLose.Flags = {};
 NeverLose.AccentColor = Color3.fromRGB(240, 128, 44);
+NeverLose.AccentBinds = {};
+
+function NeverLose:BindAccent(Callback)
+	table.insert(NeverLose.AccentBinds , Callback);
+end;
+
+function NeverLose:SetAccent(Color)
+	NeverLose.AccentColor = Color;
+
+	for i,v in next , NeverLose.AccentBinds do
+		pcall(v , Color);
+	end;
+end;
 NeverLose.MainColor = Color3.fromRGB(8, 8, 13);
 NeverLose.RegisiteryColor = {};
 NeverLose.NameRegisitry = {};
@@ -298,6 +332,8 @@ end);
 if not NeverLose.GameName then
 	NeverLose.GameName = game.Name;
 end;
+
+NeverLose.IsArsenal = game.GameId == 111958650 or game.PlaceId == 286090429;
 
 -- Game icon used as the window / notification logo (falls back to the default logo in unpublished places)
 NeverLose.GameIcon = nil;
@@ -1030,6 +1066,10 @@ NeverLose.Drag = LPH_NO_VIRTUALIZE(function(InputFrame: Frame, MoveFrame: Frame,
 		local position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X,
 			startPos.Y.Scale, startPos.Y.Offset + delta.Y);
 
+		if MoveFrame == NeverLose.MainFrame and NeverLose.ClampWindow then
+			position = NeverLose.ClampWindow(position);
+		end;
+
 		if NeverLose.Global3DRenderMode then
 			NeverLose.PlayAnimate(MoveFrame,Tween,{
 				Position = UDim2.fromScale(0.5,0.5)
@@ -1087,6 +1127,17 @@ NeverLose.ProcessParams = LPH_NO_VIRTUALIZE(function(self , Params , Fixed)
 end);
 
 NeverLose.EnabledBlur = true;
+NeverLose.BlurActive = true;
+NeverLose.RefreshBlur = nil;
+
+function NeverLose:SetBlur(Value)
+	NeverLose.BlurActive = Value;
+
+	if NeverLose.RefreshBlur then
+		NeverLose.RefreshBlur();
+	end;
+end;
+
 NeverLose.ScreenBlurSize = 14; -- game blur while the menu is open (0 = off)
 NeverLose.BlurModuleParent = workspace.CurrentCamera;
 
@@ -1138,7 +1189,7 @@ NeverLose.CreateBlurModule = LPH_NO_VIRTUALIZE(function(self , Frame , Signal)
 	local UpdateFunction = function()
 		local IsWindowActive = Signal:GetValue();
 
-		if IsWindowActive and not NeverLose.Global3DRenderMode then
+		if IsWindowActive and NeverLose.BlurActive and not NeverLose.Global3DRenderMode then
 
 			NeverLose.PlayAnimate(DepthOfField,TweenInfo.new(0.1),{
 				NearIntensity = 1
@@ -1275,7 +1326,7 @@ function NeverLose:CreateOptionWindow(Frame: Frame , Zindex)
 	OptionHandler.Parent = NeverLose.ScreenGui
 	NeverLose:ApplyScale(OptionHandler);
 	OptionHandler.AnchorPoint = Vector2.new(0, 0)
-	OptionHandler.BackgroundColor3 = Color3.fromRGB(24, 25, 31)
+	OptionHandler.BackgroundColor3 = NeverLose.ControlColor
 	OptionHandler.BackgroundTransparency = 0.035
 	OptionHandler.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	OptionHandler.BorderSizePixel = 0
@@ -1320,13 +1371,20 @@ function NeverLose:CreateOptionWindow(Frame: Frame , Zindex)
 
 	local FollowingThread;
 	local SetPosition = LPH_NO_VIRTUALIZE(function()
-		if NeverLose:MoreThanHalfY(Frame.AbsolutePosition.Y + 65 * NeverLose.MenuScale) then
-			OptionHandler.AnchorPoint = Vector2.new(0,1)
-		else
-			OptionHandler.AnchorPoint = Vector2.new(0,0)
-		end;
+		local Origin = NeverLose.ScreenGui.AbsolutePosition;
+		local Right = Frame.AbsolutePosition.X - Origin.X + Frame.AbsoluteSize.X;
+		local Top = Frame.AbsolutePosition.Y - Origin.Y;
 
-		OptionHandler.Position = UDim2.fromOffset(Frame.AbsolutePosition.X + 18 * NeverLose.MenuScale , Frame.AbsolutePosition.Y + 65 * NeverLose.MenuScale);
+		if Window.Side then
+			OptionHandler.AnchorPoint = Vector2.new(0,1);
+			OptionHandler.Position = UDim2.fromOffset(Right + 6 , Top + Frame.AbsoluteSize.Y);
+		elseif NeverLose:MoreThanHalfY(Top + Frame.AbsoluteSize.Y / 2) then
+			OptionHandler.AnchorPoint = Vector2.new(1,1);
+			OptionHandler.Position = UDim2.fromOffset(Right , Top - 4);
+		else
+			OptionHandler.AnchorPoint = Vector2.new(1,0);
+			OptionHandler.Position = UDim2.fromOffset(Right , Top + Frame.AbsoluteSize.Y + 4);
+		end;
 	end);
 
 	Window.SetRender = LPH_NO_VIRTUALIZE(function(value)
@@ -1339,7 +1397,7 @@ function NeverLose:CreateOptionWindow(Frame: Frame , Zindex)
 			SetPosition();
 
 			NeverLose.PlayAnimate(OptionHandler , SlowyTween , {
-				BackgroundTransparency = 0.035
+				BackgroundTransparency = (Window.Side and NeverLose.WindowTransparency) or 0
 			})
 
 			NeverLose.PlayAnimate(UIStroke , SlowyTween , {
@@ -1411,7 +1469,7 @@ function NeverLose:CreateColorPicker(HandleFrame: Frame)
 	ColorPickerHandler.Parent = NeverLose.ScreenGui
 	NeverLose:ApplyScale(ColorPickerHandler);
 	ColorPickerHandler.AnchorPoint = Vector2.new(0, 0)
-	ColorPickerHandler.BackgroundColor3 = Color3.fromRGB(24, 25, 31)
+	ColorPickerHandler.BackgroundColor3 = NeverLose.ControlColor
 	ColorPickerHandler.BackgroundTransparency = 0.035
 	ColorPickerHandler.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	ColorPickerHandler.BorderSizePixel = 0
@@ -1528,10 +1586,20 @@ function NeverLose:CreateColorPicker(HandleFrame: Frame)
 
 	ColorPickerLib.SetRender = LPH_NO_VIRTUALIZE(function(value)
 		if value then
-			ColorPickerHandler.Position = UDim2.new(0,HandleFrame.AbsolutePosition.X + 20 * NeverLose.MenuScale , 0 ,HandleFrame.AbsolutePosition.Y + 75 * NeverLose.MenuScale);
+			local Origin = NeverLose.ScreenGui.AbsolutePosition;
+			local Right = HandleFrame.AbsolutePosition.X - Origin.X + HandleFrame.AbsoluteSize.X;
+			local Top = HandleFrame.AbsolutePosition.Y - Origin.Y;
+
+			if NeverLose:MoreThanHalfY(Top + HandleFrame.AbsoluteSize.Y / 2) then
+				ColorPickerHandler.AnchorPoint = Vector2.new(1,1);
+				ColorPickerHandler.Position = UDim2.fromOffset(Right , Top - 4);
+			else
+				ColorPickerHandler.AnchorPoint = Vector2.new(1,0);
+				ColorPickerHandler.Position = UDim2.fromOffset(Right , Top + HandleFrame.AbsoluteSize.Y + 4);
+			end;
 
 			NeverLose.PlayAnimate(ColorPickerHandler,SlowyTween , {
-				BackgroundTransparency = 0.035
+				BackgroundTransparency = 0
 			})
 
 			NeverLose.PlayAnimate(UIStroke,SlowyTween , {
@@ -1870,6 +1938,19 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 			NeverLose.Flags[Config.Flag] = ToggleLib;
 		end;
 
+		NeverLose:BindAccent(function(Color)
+			if Config.Default then
+				Toggle.BackgroundColor3 = Color;
+			end;
+		end);
+
+		if not Config.Hidden and string.sub(Config.Flag or '' , 1 , 4) ~= 'Menu' then
+			table.insert(NeverLose.ToggleList , {
+				Name = NeverLose.HandlerNames[Handler] or 'Toggle',
+				Lib = ToggleLib,
+			});
+		end;
+
 		return ToggleLib;
 	end;
 
@@ -1944,7 +2025,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 		ValueFrame.Name = NeverLose.RandomString();
 		ValueFrame.Parent = Slider
 		ValueFrame.AnchorPoint = Vector2.new(1, 0)
-		ValueFrame.BackgroundColor3 = Color3.fromRGB(30, 31, 39)
+		ValueFrame.BackgroundColor3 = NeverLose.ControlColor
 		ValueFrame.BorderColor3 = Color3.fromRGB(0, 0, 0)
 		ValueFrame.BorderSizePixel = 0
 		ValueFrame.ClipsDescendants = true
@@ -1955,8 +2036,8 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 		UICorner_2.CornerRadius = UDim.new(0, 4)
 		UICorner_2.Parent = ValueFrame
 
-		UIStroke.Transparency = 0.650
-		UIStroke.Color = Color3.fromRGB(48, 49, 60)
+		UIStroke.Transparency = NeverLose.OutlineTransparency
+		UIStroke.Color = NeverLose.OutlineColor
 		UIStroke.Parent = ValueFrame
 
 		ValueLabel.Name = NeverLose.RandomString();
@@ -2003,6 +2084,10 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 		SlideMoving.Name = NeverLose.RandomString();
 		SlideMoving.Parent = SlideFrame
 		SlideMoving.BackgroundColor3 = NeverLose.AccentColor
+
+		NeverLose:BindAccent(function(Color)
+			SlideMoving.BackgroundColor3 = Color;
+		end);
 		SlideMoving.BorderColor3 = Color3.fromRGB(0, 0, 0)
 		SlideMoving.BorderSizePixel = 0
 		SlideMoving.Size = UDim2.new(SliderLib.GetSize(), 0, 1, 0)
@@ -2066,7 +2151,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 				});
 
 				NeverLose.PlayAnimate(UIStroke,SlowyTween,{
-					Transparency = 0.650
+					Transparency = NeverLose.OutlineTransparency
 				});
 
 				NeverLose.PlayAnimate(ValueLabel,SlowyTween,{
@@ -2254,10 +2339,28 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 		Window.SetRender(Signal:GetValue());
 		Signal:Connect(Window.SetRender);
 
+		Window.Signal:Connect(LPH_NO_VIRTUALIZE(function(value)
+			NeverLose.PlayAnimate(Icon , SlowyTween , {
+				TextColor3 = (value and NeverLose.AccentColor) or Color3.fromRGB(223, 223, 223)
+			})
+		end));
+
+		NeverLose:BindAccent(function(Color)
+			if Window.Signal:GetValue() then
+				Icon.TextColor3 = Color;
+			end;
+		end);
+
 		local bthg = NeverLose:CreateInput(Option , LPH_NO_VIRTUALIZE(function()
 			if reciveSignal then
 				reciveSignal:Disconnect();
 				reciveSignal = nil;	
+			end;
+
+			if Window.Signal:GetValue() then
+				Window.Signal:SetValue(false);
+
+				return;
 			end;
 
 			Window.Signal:SetValue(true);
@@ -2358,12 +2461,21 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 		end;
 
 		local signal;
+		local Opened = false;
 		NeverLose:CreateInput(ColorPicker , LPH_NO_VIRTUALIZE(function()
 			if signal then
 				signal:Disconnect();
 				signal = nil;
 			end;
 
+			if Opened then
+				Opened = false;
+				BackendM.SetRender(false);
+
+				return;
+			end;
+
+			Opened = true;
 			BackendM.SetRender(true);
 
 			signal = UserInputService.InputBegan:Connect(function(Input)
@@ -2374,6 +2486,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 							signal = nil;
 						end;
 
+						Opened = false;
 						BackendM.SetRender(false);
 					end;
 				end;
@@ -2577,6 +2690,13 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 			NeverLose.Flags[Config.Flag] = KeybindLib;
 		end;
 
+		if Config.Flag ~= 'MenuKey' then
+			table.insert(NeverLose.HotkeyNames , {
+				Name = NeverLose.HandlerNames[Handler] or 'Keybind',
+				Lib = KeybindLib,
+			});
+		end;
+
 		return KeybindLib;
 	end;
 
@@ -2599,7 +2719,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 
 		TextInput.Name = NeverLose.RandomString();
 		TextInput.Parent = Handler
-		TextInput.BackgroundColor3 = Color3.fromRGB(30, 31, 39)
+		TextInput.BackgroundColor3 = NeverLose.ControlColor
 		TextInput.BorderColor3 = Color3.fromRGB(0, 0, 0)
 		TextInput.BorderSizePixel = 0
 		TextInput.ClipsDescendants = true
@@ -2610,8 +2730,8 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 		UICorner.CornerRadius = UDim.new(0, 4)
 		UICorner.Parent = TextInput
 
-		UIStroke.Transparency = 0.650
-		UIStroke.Color = Color3.fromRGB(48, 49, 60)
+		UIStroke.Transparency = NeverLose.OutlineTransparency
+		UIStroke.Color = NeverLose.OutlineColor
 		UIStroke.Parent = TextInput
 
 		TextBox.Parent = TextInput
@@ -2639,7 +2759,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 				})	
 
 				NeverLose.PlayAnimate(UIStroke , SlowyTween ,{
-					Transparency = 0.650
+					Transparency = NeverLose.OutlineTransparency
 				})	
 
 				NeverLose.PlayAnimate(TextBox , SlowyTween ,{
@@ -2714,7 +2834,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 
 		Dropdown.Name = NeverLose.RandomString();
 		Dropdown.Parent = Handler
-		Dropdown.BackgroundColor3 = Color3.fromRGB(30, 31, 39)
+		Dropdown.BackgroundColor3 = NeverLose.ControlColor
 		Dropdown.BorderColor3 = Color3.fromRGB(0, 0, 0)
 		Dropdown.BorderSizePixel = 0
 		Dropdown.ClipsDescendants = true
@@ -2742,8 +2862,8 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 		UICorner.CornerRadius = UDim.new(0, 5)
 		UICorner.Parent = Dropdown
 
-		UIStroke.Transparency = 0.650
-		UIStroke.Color = Color3.fromRGB(48, 49, 60)
+		UIStroke.Transparency = NeverLose.OutlineTransparency
+		UIStroke.Color = NeverLose.OutlineColor
 		UIStroke.Parent = Dropdown
 
 		BasedLabel.Name = NeverLose.RandomString();
@@ -2800,7 +2920,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 				});
 
 				NeverLose.PlayAnimate(UIStroke , SlowyTween , {
-					Transparency = 0.650
+					Transparency = NeverLose.OutlineTransparency
 				});
 
 				NeverLose.PlayAnimate(BasedLabel , SlowyTween , {
@@ -2841,7 +2961,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 			DropdownHandler.Parent = NeverLose.ScreenGui;
 			NeverLose:ApplyScale(DropdownHandler);
 			DropdownHandler.AnchorPoint = Vector2.new(0.5, 0)
-			DropdownHandler.BackgroundColor3 = Color3.fromRGB(24, 25, 31)
+			DropdownHandler.BackgroundColor3 = NeverLose.ControlColor
 			DropdownHandler.BackgroundTransparency = 0.5
 			DropdownHandler.BorderColor3 = Color3.fromRGB(0, 0, 0)
 			DropdownHandler.BorderSizePixel = 0
@@ -2869,7 +2989,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 			UICorner.CornerRadius = UDim.new(0, 10)
 			UICorner.Parent = DropdownHandler
 
-			UIStroke.Transparency = 0.650
+			UIStroke.Transparency = NeverLose.OutlineTransparency
 			UIStroke.Color = Color3.fromRGB(45, 48, 58)
 			UIStroke.Parent = DropdownHandler
 
@@ -2900,14 +3020,10 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 			end)));
 
 			local SetPosition = LPH_NO_VIRTUALIZE(function()
-				if NeverLose:MoreThanHalfY(Dropdown.AbsolutePosition.Y + 85 * NeverLose.MenuScale) then
-					DropdownHandler.AnchorPoint = Vector2.new(0.5,1)
-				else
-					DropdownHandler.AnchorPoint = Vector2.new(0.5,0)
-				end;
+				local Origin = NeverLose.ScreenGui.AbsolutePosition;
 
-				DropdownHandler.Position = UDim2.fromOffset(Dropdown.AbsolutePosition.X + (DropdownHandler.AbsoluteSize.X / 2), Dropdown.AbsolutePosition.Y + 85 * NeverLose.MenuScale);
-
+				DropdownHandler.AnchorPoint = Vector2.new(0,0)
+				DropdownHandler.Position = UDim2.fromOffset(Dropdown.AbsolutePosition.X - Origin.X, Dropdown.AbsolutePosition.Y - Origin.Y + Dropdown.AbsoluteSize.Y + 4);
 			end);
 
 			DropdownLib.SetFrameRender = LPH_NO_VIRTUALIZE(function(value)
@@ -2921,7 +3037,7 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 					SetPosition();
 
 					NeverLose.PlayAnimate(DropdownHandler , SlowyTween , {
-						BackgroundTransparency = 0.035
+						BackgroundTransparency = 0
 					})
 
 					if Config.AutoUpdate then
@@ -2945,6 +3061,13 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 			if SecureSignal then
 				SecureSignal:Disconnect();
 				SecureSignal = nil;
+			end;
+
+			if DropdownLib.OpenSignal:GetValue() then
+				NeverLose.IsMosueOverOtherFrame = false;
+				DropdownLib.SetFrameRender(false);
+
+				return;
 			end;
 
 			DropdownLib.SetFrameRender(true);
@@ -3097,18 +3220,6 @@ function NeverLose:RegisiterHandler(Handler: Frame , Signal)
 				MarkItem();
 
 				table.insert(DropdownLib.Refuse , MarkItem)
-
-				table.insert(DropdownLib.Signals,ItemFrame.MouseEnter:Connect(LPH_NO_VIRTUALIZE(function()
-					NeverLose.PlayAnimate(ItemFrame , SlowyTween , {
-						BackgroundTransparency = 0.1
-					})
-				end)));
-
-				table.insert(DropdownLib.Signals,ItemFrame.MouseLeave:Connect(LPH_NO_VIRTUALIZE(function()
-					NeverLose.PlayAnimate(ItemFrame , SlowyTween , {
-						BackgroundTransparency = 1
-					})
-				end)));
 
 				table.insert(DropdownLib.Signals , DropdownLib.OpenSignal:Connect(LPH_NO_VIRTUALIZE(function(val)
 					if val then
@@ -3428,7 +3539,7 @@ function NeverLose:RegisiterItem(Frame: Frame , Signel)
 	local idx = {};
 	local LayerIndex = Frame.ZIndex;
 
-	function idx:AddLabel(Name: string,Warp: boolean)
+	function idx:AddLabel(Name: string,Warp: boolean,RowIcon: string)
 		local BasedFrame = Instance.new("Frame")
 		local BasedLabel = Instance.new("TextLabel")
 		local LineFrame = Instance.new("Frame")
@@ -3446,6 +3557,36 @@ function NeverLose:RegisiterItem(Frame: Frame , Signel)
 		BasedFrame.ZIndex = LayerIndex + 8
 
 		NeverLose:AddQuery(BasedFrame , Name);
+
+		if RowIcon then
+			local Glyph = Instance.new("TextLabel")
+
+			Glyph.BackgroundTransparency = 1;
+			Glyph.AnchorPoint = Vector2.new(0, 0.5)
+			Glyph.Position = UDim2.new(0, 12, 0.5, 0)
+			Glyph.Size = UDim2.new(0, 18, 0, 18)
+			Glyph.ZIndex = LayerIndex + 10
+			Glyph.FontFace = NeverLose.BuiltInBold
+			Glyph.Text = RowIcon
+			Glyph.TextColor3 = (Name == "Unload" and Color3.fromRGB(223, 110, 110)) or Color3.fromRGB(170, 171, 178)
+			Glyph.TextSize = 15
+			Glyph.TextTransparency = (Signel:GetValue() and 0) or 1
+			Glyph.Parent = BasedFrame
+
+			Signel:Connect(function(value)
+				NeverLose.PlayAnimate(Glyph , SlowyTween , {
+					TextTransparency = (value and 0) or 1
+				})
+			end);
+
+			task.defer(function()
+				for i,v in next , BasedFrame:GetChildren() do
+					if v ~= Glyph and v:IsA("TextLabel") then
+						v.Position = UDim2.new(0, 38, v.Position.Y.Scale, v.Position.Y.Offset);
+					end;
+				end;
+			end);
+		end;
 
 		BasedLabel.Name = NeverLose.RandomString();
 		BasedLabel.Parent = BasedFrame
@@ -3581,6 +3722,8 @@ function NeverLose:RegisiterItem(Frame: Frame , Signel)
 
 			return handle;
 		end;
+
+		NeverLose.HandlerNames[BasedHandler] = Name;
 
 		handle.SetRender(Signel:GetValue());
 		Signel:Connect(handle.SetRender);
@@ -4063,7 +4206,7 @@ function NeverLose:CreateWindow(Config)
 			})
 
 			NeverLose.PlayAnimate(ConfigFrame , SlowyTween , {
-				BackgroundTransparency = 0.400
+				BackgroundTransparency = NeverLose.ConfigTransparency
 			})
 
 			NeverLose.PlayAnimate(UIStroke_2 , SlowyTween , {
@@ -4216,12 +4359,16 @@ function NeverLose:CreateWindow(Config)
 
 		local function UpdateBlur(open)
 			NeverLose.PlayAnimate(Blur , SlowyTween , {
-				Size = (open and NeverLose.ScreenBlurSize) or 0
+				Size = (open and NeverLose.BlurActive and NeverLose.ScreenBlurSize) or 0
 			});
 		end;
 
 		NeverLose:AddSignal(Window.Signal:Connect(UpdateBlur));
 		UpdateBlur(true);
+
+		NeverLose.RefreshBlur = function()
+			UpdateBlur(Window.Signal:GetValue());
+		end;
 
 		NeverLose.ScreenGui.Destroying:Connect(function()
 			Blur:Destroy();
@@ -4273,7 +4420,13 @@ function NeverLose:CreateWindow(Config)
 	LogoImage.Size = UDim2.new(0, NeverLose.LogoSize, 0, NeverLose.LogoSize)
 	LogoImage.ZIndex = 7
 	LogoImage.Image = Window.Logo
-	LogoImage.ImageColor3 = NeverLose.IconColor
+	LogoImage.ImageColor3 = (NeverLose.LogoTintable and NeverLose.AccentColor) or NeverLose.IconColor
+
+	NeverLose:BindAccent(function(Color)
+		if NeverLose.LogoTintable then
+			LogoImage.ImageColor3 = Color;
+		end;
+	end);
 
 	UICorner_2.CornerRadius = UDim.new(0, 6)
 	UICorner_2.Parent = LogoImage
@@ -4480,12 +4633,12 @@ function NeverLose:CreateWindow(Config)
 	ConfigFrame.Name = NeverLose.RandomString();
 	ConfigFrame.Parent = RightHeader
 	ConfigFrame.AnchorPoint = Vector2.new(0, 0.5)
-	ConfigFrame.BackgroundColor3 = Color3.fromRGB(29, 30, 37)
-	ConfigFrame.BackgroundTransparency = 0.400
+	ConfigFrame.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
+	ConfigFrame.BackgroundTransparency = NeverLose.ConfigTransparency
 	ConfigFrame.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	ConfigFrame.BorderSizePixel = 0
 	ConfigFrame.Position = UDim2.new(0, 10, 0.5, 0)
-	ConfigFrame.Size = UDim2.new(0, 116, 0, 30)
+	ConfigFrame.Size = UDim2.new(0, 96, 0, 30)
 	ConfigFrame.ZIndex = 9
 
 	UIStroke_2.Transparency = 0.650
@@ -4528,7 +4681,7 @@ function NeverLose:CreateWindow(Config)
 	ConfigName.BackgroundTransparency = 1.000
 	ConfigName.BorderColor3 = Color3.fromRGB(0, 0, 0)
 	ConfigName.BorderSizePixel = 0
-	ConfigName.Position = UDim2.new(0, 47, 0.5, 0)
+	ConfigName.Position = UDim2.new(0, 43, 0.5, 0)
 	ConfigName.Size = UDim2.new(1, -7, 0, 15)
 	ConfigName.ZIndex = 9
 	ConfigName.FontFace = NeverLose.FontMedium
@@ -4616,8 +4769,13 @@ function NeverLose:CreateWindow(Config)
 
 	do
 		Window.Searching = false;
+		Window.Crumbs = {};
 		local Input = NeverLose:CreateInput(SearchIcon , LPH_NO_VIRTUALIZE(function()
 			Window.Searching = not Window.Searching;
+
+			for _ , Refresh in next , Window.Crumbs do
+				Refresh();
+			end;
 
 			if Window.Searching then
 				NeverLose.PlayAnimate(SearchFrame , VSlowTween , {
@@ -4829,8 +4987,8 @@ function NeverLose:CreateWindow(Config)
 
 		TabButton.Name = NeverLose.RandomString();
 		TabButton.Parent = LeftScrollingFrame
-		TabButton.BackgroundColor3 = Color3.fromRGB(26, 28, 37)
-		TabButton.BackgroundTransparency = 0
+		TabButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+		TabButton.BackgroundTransparency = NeverLose.TabTransparency
 		TabButton.BorderColor3 = Color3.fromRGB(0, 0, 0)
 		TabButton.BorderSizePixel = 0
 		TabButton.Size = UDim2.new(1, 0, 0, 32)
@@ -4852,6 +5010,12 @@ function NeverLose:CreateWindow(Config)
 		TabIcon.FontFace = NeverLose.BuiltInBold
 		TabIcon.Text = Config.Icon;
 		TabIcon.TextColor3 = NeverLose.AccentColor
+
+		NeverLose:BindAccent(function(Color)
+			if Tab.Signal:GetValue() then
+				TabIcon.TextColor3 = Color;
+			end;
+		end);
 		TabIcon.TextSize = 15.000
 		TabIcon.TextWrapped = true
 
@@ -4865,13 +5029,14 @@ function NeverLose:CreateWindow(Config)
 		TabContentLabel.Position = UDim2.new(0, 35, 0.5, 0)
 		TabContentLabel.Size = UDim2.new(1, -7, 0, 15)
 		TabContentLabel.ZIndex = 9
-		TabContentLabel.FontFace = NeverLose.FontMedium
+		TabContentLabel.FontFace = NeverLose.FontSemiBold
 		TabContentLabel.Text = Config.Name
 		TabContentLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 		TabContentLabel.TextSize = 14.000
 		TabContentLabel.TextXAlignment = Enum.TextXAlignment.Left
 
 		local TabFrame = Instance.new("Frame")
+		Tab.Frame = TabFrame;
 		local LeftScroll = Instance.new("ScrollingFrame")
 		local UIListLayout = Instance.new("UIListLayout")
 		local RightScroll = Instance.new("ScrollingFrame")
@@ -4950,7 +5115,7 @@ function NeverLose:CreateWindow(Config)
 			else
 				UIListLayout.Parent = LeftScroll;
 				UIListLayout_2.Parent = RightScroll;
-				TabFrame.Visible = true;
+				TabFrame.Visible = not Tab.HasSubs;
 				TabFrame.Parent = TabContainer;
 			end;
 		end)));
@@ -4960,7 +5125,7 @@ function NeverLose:CreateWindow(Config)
 
 			if value then
 				NeverLose.PlayAnimate(TabButton , SlowyTween , {
-					BackgroundTransparency = 0
+					BackgroundTransparency = NeverLose.TabTransparency
 				})
 
 				NeverLose.PlayAnimate(TabIcon , SlowyTween , {
@@ -4969,7 +5134,8 @@ function NeverLose:CreateWindow(Config)
 				})
 
 				NeverLose.PlayAnimate(TabContentLabel , SlowyTween , {
-					TextTransparency = 0
+					TextTransparency = 0,
+					TextColor3 = Color3.fromRGB(255, 255, 255)
 				})
 			else
 				NeverLose.PlayAnimate(TabButton , SlowyTween , {
@@ -4978,11 +5144,12 @@ function NeverLose:CreateWindow(Config)
 
 				NeverLose.PlayAnimate(TabIcon , SlowyTween , {
 					TextTransparency = 0.25,
-					TextColor3 = Color3.fromRGB(215, 216, 222)
+					TextColor3 = Color3.fromRGB(165, 166, 174)
 				})
 
 				NeverLose.PlayAnimate(TabContentLabel , SlowyTween , {
-					TextTransparency = 0.25
+					TextTransparency = 0,
+					TextColor3 = Color3.fromRGB(125, 126, 134)
 				})
 			end;
 		end);
@@ -5009,11 +5176,11 @@ function NeverLose:CreateWindow(Config)
 		NeverLose:AddSignal(over.MouseEnter:Connect(LPH_NO_VIRTUALIZE(function()
 			if Window.Tabs[Window.CurrentTab] == Tab then
 				NeverLose.PlayAnimate(TabButton , SlowyTween , {
-					BackgroundTransparency = 0
+					BackgroundTransparency = NeverLose.TabTransparency
 				})
 			else
 				NeverLose.PlayAnimate(TabButton , SlowyTween , {
-					BackgroundTransparency = 0.6
+					BackgroundTransparency = 0.97
 				})
 			end;
 		end)))
@@ -5021,7 +5188,7 @@ function NeverLose:CreateWindow(Config)
 		NeverLose:AddSignal(over.MouseLeave:Connect(LPH_NO_VIRTUALIZE(function()
 			if Window.Tabs[Window.CurrentTab] == Tab then
 				NeverLose.PlayAnimate(TabButton , SlowyTween , {
-					BackgroundTransparency = 0
+					BackgroundTransparency = NeverLose.TabTransparency
 				})
 			else
 				NeverLose.PlayAnimate(TabButton , SlowyTween , {
@@ -5054,7 +5221,7 @@ function NeverLose:CreateWindow(Config)
 			end;
 		end));
 
-		function Tab:AddSection(Config)
+		local function BuildSection(Owner , LeftScroll , RightScroll , Config)
 			Config = NeverLose:ProcessParams(Config , {
 				Name = "SECTION",
 				Position = 'left'
@@ -5097,7 +5264,7 @@ function NeverLose:CreateWindow(Config)
 			SectionHandler.Name = NeverLose.RandomString();
 			SectionHandler.Parent = SectionFrame
 			SectionHandler.AnchorPoint = Vector2.new(0.5, 0)
-			SectionHandler.BackgroundColor3 = Color3.fromRGB(25, 26, 32)
+			SectionHandler.BackgroundColor3 = NeverLose.SectionColor
 			SectionHandler.BackgroundTransparency = NeverLose.SectionTransparency
 			SectionHandler.BorderColor3 = Color3.fromRGB(0, 0, 0)
 			SectionHandler.BorderSizePixel = 0
@@ -5131,7 +5298,7 @@ function NeverLose:CreateWindow(Config)
 				end;
 			end));
 
-			local Section = NeverLose:RegisiterItem(SectionHandler , Tab.Signal);
+			local Section = NeverLose:RegisiterItem(SectionHandler , Owner.Signal);
 
 			Section.SetRender = LPH_NO_VIRTUALIZE(function(value)
 				if value then
@@ -5161,10 +5328,258 @@ function NeverLose:CreateWindow(Config)
 				end;
 			end);
 
-			Section.SetRender(Tab.Signal:GetValue());
-			Tab.Signal:Connect(Section.SetRender);
+			Section.SetRender(Owner.Signal:GetValue());
+			Owner.Signal:Connect(Section.SetRender);
 
 			return Section;
+		end;
+
+		function Tab:AddSection(Config)
+			return BuildSection(Tab , LeftScroll , RightScroll , Config);
+		end;
+
+		local function MakePage()
+			local Page = {};
+			local PageFrame = Instance.new("Frame")
+
+			PageFrame.Name = NeverLose.RandomString();
+			PageFrame.Parent = TabContainer
+			PageFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+			PageFrame.BackgroundTransparency = 1.000
+			PageFrame.BorderSizePixel = 0
+			PageFrame.ClipsDescendants = true
+			PageFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+			PageFrame.Size = UDim2.new(1, 0, 1, 0)
+			PageFrame.Visible = false
+
+			local function MakeScroll(XScale , Width , Alignment)
+				local Scroll = Instance.new("ScrollingFrame")
+				local Layout = Instance.new("UIListLayout")
+
+				Scroll.Name = NeverLose.RandomString();
+				Scroll.Parent = PageFrame
+				Scroll.Active = true
+				Scroll.AnchorPoint = Vector2.new(0.5, 0)
+				Scroll.BackgroundTransparency = 1.000
+				Scroll.BorderSizePixel = 0
+				Scroll.ClipsDescendants = false
+				Scroll.Position = UDim2.new(XScale, 0, 0, 11)
+				Scroll.Size = UDim2.new(Width, 0, 1, -11)
+				Scroll.ScrollBarThickness = 0
+
+				Layout.Parent = Scroll
+				Layout.SortOrder = Enum.SortOrder.LayoutOrder
+				Layout.Padding = UDim.new(0, 5)
+
+				if Alignment then
+					Layout.HorizontalAlignment = Alignment
+				end;
+
+				NeverLose:AddSignal(Layout:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(LPH_NO_VIRTUALIZE(function()
+					Scroll.CanvasSize = UDim2.fromOffset(0,(Layout.AbsoluteContentSize.Y / NeverLose.MenuScale) + 1)
+				end)))
+
+				return Scroll;
+			end;
+
+			Page.Frame = PageFrame;
+
+			if Config.Type == "Single" then
+				Page.Left = MakeScroll(0.5 , 1);
+				Page.Right = Page.Left;
+			else
+				Page.Left = MakeScroll(0.25 , 0.5 , Enum.HorizontalAlignment.Right);
+				Page.Right = MakeScroll(0.75 , 0.5);
+			end;
+
+			return Page;
+		end;
+
+		local Crumb;
+		local CrumbItems = {};
+		local SubTabs = {};
+		local ActiveSub;
+
+		local function CrumbItem(Parent , IconName , Text , Order)
+			local Holder = Instance.new("Frame")
+			local Layout = Instance.new("UIListLayout")
+			local Icon = Instance.new("TextLabel")
+			local Name = Instance.new("TextLabel")
+
+			Holder.Name = NeverLose.RandomString();
+			Holder.Parent = Parent
+			Holder.AutomaticSize = Enum.AutomaticSize.X
+			Holder.BackgroundTransparency = 1.000
+			Holder.BorderSizePixel = 0
+			Holder.LayoutOrder = Order
+			Holder.Size = UDim2.new(0, 0, 0, 30)
+			Holder.ZIndex = 10
+
+			Layout.Parent = Holder
+			Layout.FillDirection = Enum.FillDirection.Horizontal
+			Layout.SortOrder = Enum.SortOrder.LayoutOrder
+			Layout.VerticalAlignment = Enum.VerticalAlignment.Center
+			Layout.Padding = UDim.new(0, 4)
+
+			Icon.Name = NeverLose.RandomString();
+			Icon.Parent = Holder
+			Icon.BackgroundTransparency = 1.000
+			Icon.BorderSizePixel = 0
+			Icon.LayoutOrder = 1
+			Icon.Size = UDim2.new(0, 18, 0, 20)
+			Icon.ZIndex = 10
+			Icon.FontFace = NeverLose.BuiltInBold
+			Icon.Text = IconName
+			Icon.TextColor3 = Color3.fromRGB(125, 126, 134)
+			Icon.TextSize = 14.000
+			Icon.TextTransparency = 1
+
+			Name.Name = NeverLose.RandomString();
+			Name.Parent = Holder
+			Name.AutomaticSize = Enum.AutomaticSize.X
+			Name.BackgroundTransparency = 1.000
+			Name.BorderSizePixel = 0
+			Name.LayoutOrder = 2
+			Name.Size = UDim2.new(0, 0, 0, 16)
+			Name.ZIndex = 10
+			Name.FontFace = NeverLose.FontSemiBold
+			Name.Text = Text
+			Name.TextColor3 = Color3.fromRGB(125, 126, 134)
+			Name.TextSize = 13.000
+			Name.TextTransparency = 1
+			Name.TextXAlignment = Enum.TextXAlignment.Left
+
+			return Holder , Icon , Name;
+		end;
+
+		local function RefreshCrumb()
+			if not Crumb then
+				return;
+			end;
+
+			local Show = Tab.Signal:GetValue() and not Window.Searching;
+
+			Crumb.Visible = Show;
+
+			for _ , Item in next , CrumbItems do
+				local Selected = Item.Sub == nil or Item.Sub == ActiveSub;
+				local IconColor = (Selected and NeverLose.AccentColor) or Color3.fromRGB(125, 126, 134);
+				local NameColor = (Selected and Color3.fromRGB(255, 255, 255)) or Color3.fromRGB(125, 126, 134);
+
+				if Item.Chevron then
+					NeverLose.PlayAnimate(Item.Icon , SlowyTween , {
+						TextTransparency = (Show and 0.4) or 1
+					})
+				else
+					NeverLose.PlayAnimate(Item.Icon , SlowyTween , {
+						TextTransparency = (Show and 0) or 1,
+						TextColor3 = IconColor
+					})
+
+					NeverLose.PlayAnimate(Item.Name , SlowyTween , {
+						TextTransparency = (Show and 0) or 1,
+						TextColor3 = NameColor
+					})
+				end;
+			end;
+		end;
+
+		local function UpdateSubs()
+			local Open = Tab.Signal:GetValue();
+
+			for _ , Sub in next , SubTabs do
+				local Active = Open and Sub == ActiveSub;
+
+				if Sub.Signal:GetValue() ~= Active then
+					Sub.Signal:SetValue(Active);
+				end;
+			end;
+
+			RefreshCrumb();
+		end;
+
+		table.insert(Window.Crumbs , RefreshCrumb);
+
+		NeverLose:BindAccent(function()
+			if Tab.Signal:GetValue() then
+				RefreshCrumb();
+			end;
+		end);
+
+		Tab.Signal:Connect(UpdateSubs);
+
+		function Tab:AddSubTab(SubConfig)
+			SubConfig = NeverLose:ProcessParams(SubConfig , {
+				Icon = "crosshairs",
+				Name = "Sub Tab"
+			});
+
+			local Sub = {
+				Signal = NeverLose:CreateSignal(false);
+			};
+			local Page = MakePage();
+
+			Tab.HasSubs = true;
+			TabFrame.Visible = false;
+
+			if not Crumb then
+				local Layout
+
+				Crumb = Instance.new("Frame")
+				Layout = Instance.new("UIListLayout")
+
+				Crumb.Name = NeverLose.RandomString();
+				Crumb.Parent = RightHeader
+				Crumb.AnchorPoint = Vector2.new(0, 0.5)
+				Crumb.AutomaticSize = Enum.AutomaticSize.X
+				Crumb.BackgroundTransparency = 1.000
+				Crumb.BorderSizePixel = 0
+				Crumb.Position = UDim2.new(0, 122, 0.5, 0)
+				Crumb.Size = UDim2.new(0, 0, 0, 30)
+				Crumb.Visible = false
+				Crumb.ZIndex = 10
+
+				Layout.Parent = Crumb
+				Layout.FillDirection = Enum.FillDirection.Horizontal
+				Layout.SortOrder = Enum.SortOrder.LayoutOrder
+				Layout.VerticalAlignment = Enum.VerticalAlignment.Center
+				Layout.Padding = UDim.new(0, 6)
+
+				local _ , ParentIcon , ParentName = CrumbItem(Crumb , Config.Icon , Config.Name , 1);
+				local _ , ChevronIcon , ChevronName = CrumbItem(Crumb , "chevron-small-right" , "" , 2);
+
+				ChevronName.Visible = false;
+				ChevronIcon.Size = UDim2.new(0, 14, 0, 20)
+
+				table.insert(CrumbItems , { Icon = ParentIcon , Name = ParentName });
+				table.insert(CrumbItems , { Icon = ChevronIcon , Chevron = true });
+			end;
+
+			local Holder , SubIcon , SubName = CrumbItem(Crumb , SubConfig.Icon , SubConfig.Name , #SubTabs + 3);
+
+			table.insert(CrumbItems , { Icon = SubIcon , Name = SubName , Sub = Sub });
+			table.insert(SubTabs , Sub);
+
+			NeverLose:AddSignal(Sub.Signal:Connect(LPH_NO_VIRTUALIZE(function(value)
+				Page.Frame.Visible = value;
+			end)));
+
+			NeverLose:CreateInput(Holder , LPH_NO_VIRTUALIZE(function()
+				ActiveSub = Sub;
+				UpdateSubs();
+			end));
+
+			if not ActiveSub then
+				ActiveSub = Sub;
+			end;
+
+			UpdateSubs();
+
+			function Sub:AddSection(SectionConfig)
+				return BuildSection(Sub , Page.Left , Page.Right , SectionConfig);
+			end;
+
+			return Sub;
 		end;
 
 		return Tab;
@@ -5198,11 +5613,11 @@ function NeverLose:CreateWindow(Config)
 
 		ConfigLib.SetRender = LPH_NO_VIRTUALIZE(function(value)
 			if value then
-				ConfigMenu.Position = UDim2.fromOffset(ConfigFrame.AbsolutePosition.X + 110 * NeverLose.MenuScale , ConfigFrame.AbsolutePosition.Y + 96 * NeverLose.MenuScale)
+				ConfigMenu.Position = UDim2.fromOffset(ConfigFrame.AbsolutePosition.X - NeverLose.ScreenGui.AbsolutePosition.X , ConfigFrame.AbsolutePosition.Y - NeverLose.ScreenGui.AbsolutePosition.Y + ConfigFrame.AbsoluteSize.Y + 6)
 
 				NeverLose.PlayAnimate(ConfigMenu , SlowyTween , {
-					BackgroundTransparency = 0.035,
-					Position = UDim2.fromOffset(ConfigFrame.AbsolutePosition.X + 110 * NeverLose.MenuScale , ConfigFrame.AbsolutePosition.Y + 95 * NeverLose.MenuScale)
+					BackgroundTransparency = NeverLose.ConfigTransparency,
+					Position = UDim2.fromOffset(ConfigFrame.AbsolutePosition.X - NeverLose.ScreenGui.AbsolutePosition.X , ConfigFrame.AbsolutePosition.Y - NeverLose.ScreenGui.AbsolutePosition.Y + ConfigFrame.AbsoluteSize.Y + 4)
 				})	
 
 				NeverLose.PlayAnimate(UIStroke , SlowyTween , {
@@ -5241,7 +5656,7 @@ function NeverLose:CreateWindow(Config)
 
 				NeverLose.PlayAnimate(ConfigMenu , SlowyTween , {
 					BackgroundTransparency = 1,
-					Position = UDim2.fromOffset(ConfigFrame.AbsolutePosition.X + 110 * NeverLose.MenuScale , ConfigFrame.AbsolutePosition.Y + 96 * NeverLose.MenuScale)
+					Position = UDim2.fromOffset(ConfigFrame.AbsolutePosition.X - NeverLose.ScreenGui.AbsolutePosition.X , ConfigFrame.AbsolutePosition.Y - NeverLose.ScreenGui.AbsolutePosition.Y + ConfigFrame.AbsoluteSize.Y + 6)
 				})	
 
 				NeverLose.PlayAnimate(UIStroke_2 , SlowyTween , {
@@ -5292,9 +5707,9 @@ function NeverLose:CreateWindow(Config)
 		ConfigMenu.Name = NeverLose.RandomString();
 		ConfigMenu.Parent = NeverLose.ScreenGui;
 		NeverLose:ApplyScale(ConfigMenu);
-		ConfigMenu.AnchorPoint = Vector2.new(0.5, 0)
-		ConfigMenu.BackgroundColor3 = Color3.fromRGB(24, 25, 31)
-		ConfigMenu.BackgroundTransparency = 0.035
+		ConfigMenu.AnchorPoint = Vector2.new(0, 0)
+		ConfigMenu.BackgroundColor3 = Color3.fromRGB(16, 17, 22)
+		ConfigMenu.BackgroundTransparency = NeverLose.ConfigTransparency
 		ConfigMenu.BorderColor3 = Color3.fromRGB(0, 0, 0)
 		ConfigMenu.BorderSizePixel = 0
 		ConfigMenu.ClipsDescendants = true
@@ -5478,7 +5893,7 @@ function NeverLose:CreateWindow(Config)
 			local size = NeverLose.MeasureText(ConfigName.Text , ConfigName.TextSize,ConfigName.Font,Vector2.new(math.huge,math.huge));
 
 			NeverLose.PlayAnimate(ConfigFrame,SlowyTween , {
-				Size = UDim2.fromOffset(math.max(116, size.X + 84), 30)
+				Size = UDim2.fromOffset(math.max(96, size.X + 72), 30)
 			});
 		end);
 
@@ -5834,6 +6249,7 @@ function NeverLose:CreateWindow(Config)
 					
 					task.spawn(function()
 						while true do task.wait(5.75);
+							if NeverLose.Unloaded then break; end;
 							if isfile(path) and ConfigLib.SelectedConfig == "Default" then
 								writefile(Window.ConfigFolder..'/Default',ConfigLib:GetData(true));
 							end;
@@ -5906,11 +6322,17 @@ function NeverLose:CreateWindow(Config)
 				ConfigLib.UnsafeThread = nil;
 			end;
 
+			if ConfigSignal:GetValue() then
+				ConfigSignal:SetValue(false);
+
+				return;
+			end;
+
 			ConfigSignal:SetValue(true);
 
 			ConfigLib.UnsafeThread = UserInputService.InputBegan:Connect(function(Input)
 				if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
-					if not NeverLose:IsMouseOverFrame(ConfigMenu) then
+					if not NeverLose:IsMouseOverFrame(ConfigMenu) and not NeverLose:IsMouseOverFrame(ConfigFrame) then
 						if ConfigLib.UnsafeThread then
 							ConfigLib.UnsafeThread:Disconnect();
 							ConfigLib.UnsafeThread = nil;
@@ -5935,6 +6357,12 @@ function NeverLose:CreateWindow(Config)
 			reciveSignal = nil;	
 		end;
 
+		if UserSettings.Signal:GetValue() then
+			UserSettings.Signal:SetValue(false);
+
+			return;
+		end;
+
 		UserSettings.Signal:SetValue(true);
 
 		reciveSignal = UserInputService.InputBegan:Connect(function(Input)
@@ -5956,7 +6384,7 @@ function NeverLose:CreateWindow(Config)
 	function Window:SetAccount(Config)
 		Config = NeverLose:ProcessParams(Config , {
 			Profile = NeverLose.UserProfile,
-			Username = LocalPlayer.DisplayName,
+			Username = LocalPlayer.Name,
 			Expires = "Never",
 		});
 
@@ -5988,6 +6416,560 @@ function NeverLose:CreateWindow(Config)
 	end;
 
 	Window:SetAccount();
+
+	do
+		NeverLose.HotkeyNames = NeverLose.HotkeyNames or {};
+		UserSettings.Winbdow.Side = true;
+		UserSettings.Root.BackgroundColor3 = Color3.fromRGB(15, 15, 20);
+
+		local Camera = workspace.CurrentCamera;
+		local HotkeyFrame;
+		local PreviewFrame;
+		local PreviewEnabled = false;
+
+		local function Panel(Parent , Size)
+			local Frame = Instance.new('Frame');
+			local Corner = Instance.new('UICorner');
+			local Stroke = Instance.new('UIStroke');
+
+			Frame.BackgroundColor3 = Color3.fromRGB(15, 15, 20);
+			Frame.BackgroundTransparency = 0.15;
+			Frame.BorderSizePixel = 0;
+			Frame.Size = Size;
+			Frame.Parent = Parent;
+
+			Corner.CornerRadius = UDim.new(0, 10);
+			Corner.Parent = Frame;
+
+			Stroke.Color = Color3.fromRGB(45, 48, 58);
+			Stroke.Transparency = 0.5;
+			Stroke.Parent = Frame;
+
+			NeverLose:ApplyScale(Frame);
+
+			return Frame;
+		end;
+
+		local function Label(Parent , Text , Height)
+			local Item = Instance.new('TextLabel');
+
+			Item.BackgroundTransparency = 1;
+			Item.Position = UDim2.fromOffset(10, 0);
+			Item.Size = UDim2.new(1, -20, 0, Height);
+			Item.FontFace = NeverLose.FontMedium;
+			Item.Text = Text;
+			Item.TextColor3 = Color3.fromRGB(255, 255, 255);
+			Item.TextSize = 13;
+			Item.TextXAlignment = Enum.TextXAlignment.Left;
+			Item.TextYAlignment = Enum.TextYAlignment.Top;
+			Item.Parent = Parent;
+
+			return Item;
+		end;
+
+		local function Hex(Color)
+			return '#' .. Color:ToHex();
+		end;
+
+		local function Bar(Size)
+			local Frame = Panel(NeverLose.ScreenGui , Size);
+
+			Frame.BackgroundColor3 = Color3.fromRGB(9, 9, 13);
+			Frame.BackgroundTransparency = math.max(NeverLose.WindowTransparency - 0.15, 0);
+			Frame.ZIndex = 20;
+
+			NeverLose:CreateShadow(Frame , false , true):Render(true);
+
+			return Frame;
+		end;
+
+		local function Text(Parent , Value , TextSize)
+			local Item = Instance.new('TextLabel');
+
+			Item.BackgroundTransparency = 1;
+			Item.AutomaticSize = Enum.AutomaticSize.X;
+			Item.Size = UDim2.new(0, 0, 0, 20);
+			Item.FontFace = NeverLose.FontBold;
+			Item.RichText = true;
+			Item.Text = Value;
+			Item.TextColor3 = Color3.fromRGB(255, 255, 255);
+			Item.TextSize = TextSize or 14;
+			Item.TextXAlignment = Enum.TextXAlignment.Left;
+			Item.ZIndex = 21;
+			Item.Parent = Parent;
+
+			return Item;
+		end;
+
+		local function Gray(Value)
+			return '<font color="#6e6f76">' .. Value .. '</font>';
+		end;
+
+		local function Colored(Color , Value)
+			return '<font color="' .. Hex(Color) .. '">' .. Value .. '</font>';
+		end;
+
+		local WatermarkFrame;
+
+		local function BuildWatermark()
+			WatermarkFrame = Bar(UDim2.fromOffset(0, 34));
+			WatermarkFrame.AutomaticSize = Enum.AutomaticSize.X;
+			WatermarkFrame.AnchorPoint = Vector2.new(1, 0);
+			WatermarkFrame.Position = UDim2.new(1, -12, 0, 12);
+
+			local Scale = WatermarkFrame:FindFirstChildOfClass('UIScale');
+
+			if Scale then
+				Scale.Scale = NeverLose.MenuScale * 1.2;
+			end;
+
+			local Layout = Instance.new('UIListLayout');
+			local Padding = Instance.new('UIPadding');
+
+			Layout.FillDirection = Enum.FillDirection.Horizontal;
+			Layout.SortOrder = Enum.SortOrder.LayoutOrder;
+			Layout.VerticalAlignment = Enum.VerticalAlignment.Center;
+			Layout.Padding = UDim.new(0, 12);
+			Layout.Parent = WatermarkFrame;
+
+			Padding.PaddingLeft = UDim.new(0, 10);
+			Padding.PaddingRight = UDim.new(0, 12);
+			Padding.Parent = WatermarkFrame;
+
+			local Order = 0;
+
+			local function Add(Item)
+				Order = Order + 1;
+				Item.LayoutOrder = Order;
+
+				return Item;
+			end;
+
+			local function Divider()
+				local Line = Instance.new('Frame');
+
+				Line.BackgroundColor3 = Color3.fromRGB(45, 48, 58);
+				Line.BorderSizePixel = 0;
+				Line.Size = UDim2.fromOffset(1, 20);
+				Line.ZIndex = 21;
+				Line.Parent = WatermarkFrame;
+
+				Add(Line);
+			end;
+
+			local Logo = Instance.new('ImageLabel');
+			local Corner = Instance.new('UICorner');
+
+			Logo.BackgroundTransparency = 1;
+			Logo.Size = UDim2.fromOffset(22, 22);
+			Logo.Image = Window.Logo;
+			Logo.ZIndex = 21;
+			Logo.Parent = WatermarkFrame;
+			Corner.CornerRadius = UDim.new(0, 5);
+			Corner.Parent = Logo;
+
+			Add(Logo);
+
+			local Title = Add(Text(WatermarkFrame , Window.Name));
+			local Bright = NeverLose.AccentColor:Lerp(Color3.fromRGB(255, 255, 255), 0.2);
+			local Dim = NeverLose.AccentColor:Lerp(Color3.fromRGB(0, 0, 0), 0.5);
+
+			Title.TextColor3 = Bright;
+
+			game:GetService('TweenService'):Create(Title , TweenInfo.new(1.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true) , {
+				TextColor3 = Dim
+			}):Play();
+
+			Divider();
+			Add(Text(WatermarkFrame , LocalPlayer.Name));
+			Divider();
+
+			local Fps = Add(Text(WatermarkFrame , ''));
+			local Ping = Add(Text(WatermarkFrame , ''));
+			local Time = Add(Text(WatermarkFrame , ''));
+
+			local Frames = 0;
+
+			NeverLose:AddSignal(RunService.RenderStepped:Connect(function()
+				Frames = Frames + 1;
+			end));
+
+			task.spawn(function()
+				local Last = tick();
+
+				while not NeverLose.Unloaded do
+					local Now = tick();
+					local Rate = math.floor(Frames / math.max(Now - Last, 0.001) + 0.5);
+					local Success , Delay = pcall(function()
+						return game:GetService('Stats').Network.ServerStatsItem['Data Ping']:GetValue();
+					end);
+
+					if not Success then
+						Success , Delay = pcall(function()
+							return LocalPlayer:GetNetworkPing() * 2000;
+						end);
+					end;
+
+					Delay = math.floor((Success and Delay) or 0);
+					Frames = 0;
+					Last = Now;
+
+					local PingColor = (Delay < 100 and Color3.fromRGB(105, 220, 110)) or (Delay < 200 and Color3.fromRGB(240, 170, 70)) or Color3.fromRGB(240, 95, 65);
+					local Elapsed = math.floor(Now - NeverLose.Started);
+
+					Fps.Text = Colored((Rate >= 45 and Color3.fromRGB(105, 220, 110)) or Color3.fromRGB(240, 170, 70) , tostring(Rate)) .. ' ' .. Gray('FPS');
+					Ping.Text = Colored(PingColor , tostring(Delay)) .. ' ' .. Gray('MS');
+					Time.Text = string.format('%02d', math.floor(Elapsed / 3600)) .. Gray(':') .. string.format('%02d', math.floor(Elapsed / 60) % 60) .. Gray(':') .. string.format('%02d', Elapsed % 60);
+
+					task.wait(0.5);
+				end;
+			end);
+
+			NeverLose.Drag(WatermarkFrame , WatermarkFrame , 0.1);
+		end;
+
+		local function SetWatermark(Value)
+			if Value and not WatermarkFrame then
+				BuildWatermark();
+			end;
+
+			if WatermarkFrame then
+				WatermarkFrame.Visible = Value;
+			end;
+		end;
+
+		local function BuildKeybinds()
+			HotkeyFrame = Bar(UDim2.fromOffset(200, 46));
+			HotkeyFrame.Position = UDim2.new(0, 12, 0.4, 0);
+
+			local Icon = Text(HotkeyFrame , 'paint-brush' , 17);
+
+			Icon.FontFace = NeverLose.BuiltInBold;
+			Icon.TextColor3 = NeverLose.AccentColor;
+			Icon.Position = UDim2.fromOffset(12, 8);
+
+			local Title = Text(HotkeyFrame , 'Keybind List' , 15);
+
+			Title.TextColor3 = NeverLose.AccentColor;
+			Title.Position = UDim2.fromOffset(36, 8);
+
+			local Line = Instance.new('Frame');
+
+			Line.AnchorPoint = Vector2.new(0.5, 0);
+			Line.BackgroundColor3 = Color3.fromRGB(45, 48, 58);
+			Line.BorderSizePixel = 0;
+			Line.Position = UDim2.new(0.5, 0, 0, 36);
+			Line.Size = UDim2.new(1, -20, 0, 1);
+			Line.ZIndex = 21;
+			Line.Parent = HotkeyFrame;
+
+			local Rows = {};
+
+			NeverLose.Drag(HotkeyFrame , HotkeyFrame , 0.1);
+
+			task.spawn(function()
+				while not NeverLose.Unloaded do
+					local Count = 0;
+					local Width = 180;
+
+					for i,v in next , NeverLose.ToggleList do
+						if v.Lib:GetValue() then
+							Count = Count + 1;
+
+							local Key = v.Key and v.Key:GetValue();
+							local Mode = (Key and 'Toggle') or 'Always';
+							local KeyText = (Key and string.lower(NeverLose:KeyCodeToStr(Key))) or '';
+
+							if not Rows[Count] then
+								Rows[Count] = Text(HotkeyFrame , '' , 14);
+								Rows[Count].Position = UDim2.fromOffset(12, 22 + Count * 22);
+							end;
+
+							Rows[Count].Visible = true;
+							Rows[Count].Text = Colored(NeverLose.AccentColor , '•  ' .. Mode) .. '   ' .. v.Name .. '   ' .. Gray(KeyText);
+
+							Width = math.max(Width , NeverLose.MeasureText('•  ' .. Mode .. '   ' .. v.Name .. '   ' .. KeyText , 14 , Enum.Font.GothamBold).X + 36);
+						end;
+					end;
+
+					for i = Count + 1 , #Rows do
+						Rows[i].Visible = false;
+					end;
+
+					HotkeyFrame.Size = UDim2.fromOffset(Width, 46 + Count * 22);
+
+					task.wait(0.2);
+				end;
+			end);
+		end;
+
+		local function SetHotkeys(Value)
+			if Value and not HotkeyFrame then
+				BuildKeybinds();
+			end;
+
+			if HotkeyFrame then
+				HotkeyFrame.Visible = Value;
+			end;
+		end;
+
+		NeverLose.MainFrame = WindowFrame;
+
+		NeverLose.ClampWindow = function(Position)
+			local Screen = NeverLose.ScreenGui.AbsoluteSize;
+			local Size = WindowFrame.AbsoluteSize;
+			local Extra = (PreviewEnabled and (280 * NeverLose.MenuScale + 6)) or 0;
+			local X = Position.X.Scale * Screen.X + Position.X.Offset;
+			local Y = Position.Y.Scale * Screen.Y + Position.Y.Offset;
+
+			X = math.max(Size.X / 2 , math.min(X , Screen.X - Size.X / 2 - Extra));
+			Y = math.max(Size.Y / 2 , math.min(Y , Screen.Y - Size.Y / 2));
+
+			return UDim2.new(Position.X.Scale, X - Position.X.Scale * Screen.X, Position.Y.Scale, Y - Position.Y.Scale * Screen.Y);
+		end;
+
+		local function BuildPreview()
+			PreviewFrame = Panel(NeverLose.ScreenGui , UDim2.fromOffset(280, 460));
+			PreviewFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 20);
+			PreviewFrame.BackgroundTransparency = NeverLose.WindowTransparency;
+			PreviewFrame.Visible = false;
+
+			local Heading = Label(PreviewFrame , 'Esp Preview' , 24);
+
+			Heading.Position = UDim2.fromOffset(14, 9);
+			Heading.FontFace = NeverLose.FontBold;
+			Heading.TextSize = 15;
+
+			NeverLose:CreateShadow(PreviewFrame , false , true):Render(true);
+
+			local Line = Instance.new('Frame');
+
+			Line.AnchorPoint = Vector2.new(0.5, 0);
+			Line.BackgroundColor3 = Color3.fromRGB(45, 48, 58);
+			Line.BackgroundTransparency = 0.65;
+			Line.BorderSizePixel = 0;
+			Line.Position = UDim2.new(0.5, 0, 0, 40);
+			Line.Size = UDim2.new(1, -10, 0, 1);
+			Line.Parent = PreviewFrame;
+
+			local View = Instance.new('ViewportFrame');
+			local World = Instance.new('WorldModel');
+			local ViewCamera = Instance.new('Camera');
+
+			View.BackgroundTransparency = 1;
+			View.Position = UDim2.fromOffset(5, 46);
+			View.Size = UDim2.new(1, -10, 1, -51);
+			View.Ambient = Color3.fromRGB(170, 170, 170);
+			View.LightColor = Color3.fromRGB(255, 255, 255);
+			View.Active = true;
+			View.Parent = PreviewFrame;
+			World.Parent = View;
+			ViewCamera.FieldOfView = 30;
+			ViewCamera.Parent = View;
+			View.CurrentCamera = ViewCamera;
+
+			local Sheet;
+
+			if NeverLose.IsArsenal then
+				pcall(function()
+					local Path = 'NLAssets/arsenal_preview.png';
+
+					if not isfolder('NLAssets') then
+						makefolder('NLAssets');
+					end;
+
+					if not isfile(Path) then
+						local Bytes = game:HttpGet('https://raw.githubusercontent.com/deptsxnet/atomic/main/arsenal_preview.png');
+
+						if Bytes:sub(2,4) == 'PNG' then
+							writefile(Path , Bytes);
+						end;
+					end;
+
+					if isfile(Path) then
+						Sheet = getcustomasset(Path);
+					end;
+				end);
+			end;
+
+			if Sheet then
+				local Image = Instance.new('ImageLabel');
+
+				Image.BackgroundTransparency = 1;
+				Image.Size = UDim2.new(1, 0, 1, 0);
+				Image.Image = Sheet;
+				Image.ImageRectSize = Vector2.new(256, 341);
+				Image.ImageRectOffset = Vector2.new(0, 0);
+				Image.ScaleType = Enum.ScaleType.Fit;
+				Image.Parent = View;
+			else
+			local Model;
+			local Angle = 0;
+			local LastX;
+			local Request = 0;
+
+			local function FromCharacter()
+				local Character = LocalPlayer.Character;
+
+				if not Character or not Character:FindFirstChild('HumanoidRootPart') then
+					return nil;
+				end;
+
+				local Previous = Character.Archivable;
+
+				Character.Archivable = true;
+
+				local Copy = Character:Clone();
+
+				Character.Archivable = Previous;
+
+				return Copy;
+			end;
+
+			local function FromAvatar()
+				local Description = Players:GetHumanoidDescriptionFromUserId(LocalPlayer.UserId);
+
+				return Players:CreateHumanoidModelFromDescription(Description , Enum.HumanoidRigType.R15);
+			end;
+
+			local function Load()
+				Request = Request + 1;
+
+				local Current = Request;
+				local Success , Result = pcall(FromCharacter);
+
+				if not Success or not Result then
+					Success , Result = pcall(FromAvatar);
+				end;
+
+				if Current ~= Request or not Success or not Result then
+					return;
+				end;
+
+				for i,v in next , Result:GetDescendants() do
+					if v:IsA('LuaSourceContainer') or v:IsA('Sound') or v:IsA('BillboardGui') then
+						v:Destroy();
+					elseif v:IsA('BasePart') and v.Name == 'HumanoidRootPart' then
+						v.Anchored = true;
+					end;
+				end;
+
+				if Model then
+					Model:Destroy();
+				end;
+
+				Model = Result;
+				Model.Parent = World;
+				Model:PivotTo(CFrame.new(0, 0, 0));
+
+				local Center , Extent = Model:GetBoundingBox();
+				local Distance = (Extent.Y / 2) / math.tan(math.rad(ViewCamera.FieldOfView / 2)) * 1.2;
+
+				ViewCamera.CFrame = CFrame.lookAt(Center.Position + Vector3.new(0, 0, -Distance) , Center.Position);
+				Model:PivotTo(CFrame.Angles(0, Angle, 0));
+			end;
+
+			NeverLose:AddSignal(RunService.RenderStepped:Connect(function(Delta)
+				if Model and not LastX and PreviewFrame.Visible then
+					Angle = Angle + (Delta or 0) * math.pi / 3;
+					Model:PivotTo(CFrame.Angles(0, Angle, 0));
+				end;
+			end));
+
+			task.spawn(Load);
+
+			NeverLose:AddSignal(LocalPlayer.CharacterAdded:Connect(function()
+				task.wait(1.5);
+
+				if not NeverLose.Unloaded then
+					Load();
+				end;
+			end));
+
+			NeverLose:AddSignal(View.InputBegan:Connect(function(Input)
+				if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+					LastX = Input.Position.X;
+				end;
+			end));
+
+			NeverLose:AddSignal(UserInputService.InputChanged:Connect(function(Input)
+				if LastX and Model and (Input.UserInputType == Enum.UserInputType.MouseMovement or Input.UserInputType == Enum.UserInputType.Touch) then
+					Angle = Angle + (Input.Position.X - LastX) * 0.012;
+					LastX = Input.Position.X;
+					Model:PivotTo(CFrame.Angles(0, Angle, 0));
+				end;
+			end));
+
+			NeverLose:AddSignal(UserInputService.InputEnded:Connect(function(Input)
+				if Input.UserInputType == Enum.UserInputType.MouseButton1 or Input.UserInputType == Enum.UserInputType.Touch then
+					LastX = nil;
+				end;
+			end));
+			end;
+
+			NeverLose:AddSignal(RunService.RenderStepped:Connect(function()
+				local Visible = PreviewEnabled and Window.Signal:GetValue();
+
+				PreviewFrame.Visible = Visible;
+
+				if Visible then
+					local Origin = NeverLose.ScreenGui.AbsolutePosition;
+					local Right = WindowFrame.AbsolutePosition.X - Origin.X + WindowFrame.AbsoluteSize.X + 6;
+					local Limit = NeverLose.ScreenGui.AbsoluteSize.X - PreviewFrame.AbsoluteSize.X - 4;
+
+					PreviewFrame.Position = UDim2.fromOffset(math.min(Right , Limit) , WindowFrame.AbsolutePosition.Y - Origin.Y);
+				end;
+			end));
+		end;
+
+		UserSettings:AddLabel('Watermark' , false , 'tag-sparkle'):AddToggle({
+			Flag = 'MenuWatermark',
+			Callback = SetWatermark,
+		});
+
+		UserSettings:AddLabel('Hotkeys' , false , 'key'):AddToggle({
+			Flag = 'MenuHotkeys',
+			Callback = SetHotkeys,
+		});
+
+		UserSettings:AddLabel('Preview' , false , 'person'):AddToggle({
+			Flag = 'MenuPreview',
+			Callback = function(Value)
+				PreviewEnabled = Value;
+
+				if Value then
+					NeverLose.PlayAnimate(WindowFrame , SlowyTween , {
+						Position = NeverLose.ClampWindow(WindowFrame.Position)
+					});
+				end;
+
+				if Value and not PreviewFrame then
+					BuildPreview();
+				elseif PreviewFrame and not Value then
+					PreviewFrame.Visible = false;
+				end;
+			end,
+		});
+
+		UserSettings:AddLabel('Menu Key' , false , 'mouse-button-left'):AddKeybind({
+			Default = Window.Keybind,
+			Flag = 'MenuKey',
+			Callback = function(Key)
+				task.defer(function()
+					Window.Keybind = Key;
+				end);
+			end,
+		});
+
+		UserSettings:AddButton({
+			Name = 'Unload',
+			Icon = 'arrow-right-from-portrait-rectangle',
+			Callback = function()
+				NeverLose:Unload();
+			end,
+		});
+	end;
+
 
 	NeverLose:AddSignal(UserInputService.InputBegan:Connect(LPH_NO_VIRTUALIZE(function(value,ISTYPING)
 		if value.KeyCode == Window.Keybind or value.KeyCode.Name == Window.Keybind then
@@ -6302,7 +7284,7 @@ function NeverLose:CreateNotification()
 		LogoImage.Size = UDim2.new(0, 35, 0, 35)
 		LogoImage.ZIndex = 131
 		LogoImage.Image = Config.Logo
-		LogoImage.ImageColor3 = NeverLose.IconColor;
+		LogoImage.ImageColor3 = (NeverLose.LogoTintable and NeverLose.AccentColor) or NeverLose.IconColor;
 
 		UICorner_2.CornerRadius = UDim.new(0, 7)
 		UICorner_2.Parent = LogoImage
@@ -6772,6 +7754,7 @@ function NeverLose:Unload()
 		return;	
 	end;
 
+	NeverLose.Unloaded = true;
 	NeverLose.ScreenGui:Destroy();
 
 	for i,v in next , NeverLose.GlobalSignals do
